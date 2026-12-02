@@ -46,7 +46,7 @@ pub fn solve(s: &str) -> (usize, usize) {
 
 #[cfg(test)]
 mod test {
-    use super::*;
+    use super::solve;
 
     #[test]
     fn part1() {
