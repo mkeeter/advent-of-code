@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 pub fn solve(s: &str) -> (usize, usize) {
     let mut map = BTreeSet::new();
     for (y, line) in s.lines().enumerate() {
-        let y = i64::try_from(y).unwrap();
+        let y = i16::try_from(y).unwrap();
         for (x, c) in line.chars().enumerate() {
-            let x = i64::try_from(x).unwrap();
+            let x = i16::try_from(x).unwrap();
             match c {
                 '#' => {
                     map.insert((x, y));
@@ -34,11 +34,10 @@ pub fn solve(s: &str) -> (usize, usize) {
     }
 
     let mut part2 = 0;
-    for (ax, ay) in map.iter().cloned() {
-        for (bx, by) in map.iter().cloned() {
-            if ax == bx && ay == by {
-                continue;
-            }
+    let mut map = map.into_iter().collect::<HashSet<_>>();
+    let trees = map.iter().cloned().collect::<Vec<_>>();
+    for (i, (ax, ay)) in trees.iter().cloned().enumerate() {
+        for (bx, by) in trees[i + 1..].iter().cloned() {
             let dx = ax - bx;
             let dy = ay - by;
             if map.contains(&(bx - dy, by + dx))
@@ -47,8 +46,9 @@ pub fn solve(s: &str) -> (usize, usize) {
                 part2 += 1;
             }
         }
+        map.remove(&(ax, ay));
     }
-    (part1, part2 / 4)
+    (part1, part2)
 }
 
 #[cfg(test)]
