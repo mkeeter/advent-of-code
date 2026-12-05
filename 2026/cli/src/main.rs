@@ -1,5 +1,4 @@
 use anyhow::{Context, Result, anyhow, bail};
-use chrono::Datelike;
 use clap::Parser;
 
 use copypasta::{ClipboardContext, ClipboardProvider};
@@ -33,14 +32,14 @@ const DAYS: [Solver; 12] = [
     &wrap(aoc::day12::solve),
 ];
 
-const YEAR: i32 = 2026;
+const YEAR: i16 = 2026;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
 struct Args {
     /// Day to run
     #[arg(short, long)]
-    day: Option<u8>,
+    day: Option<i8>,
 
     /// Use `input/$DAY` as input
     #[arg(short, long, conflicts_with_all = ["example", "paste"])]
@@ -63,7 +62,7 @@ struct Args {
     all: bool,
 }
 
-async fn read_input_for(day: u32) -> Result<String> {
+async fn read_input_for(day: i8) -> Result<String> {
     let input_dir = std::path::Path::new("input");
     if !input_dir.exists() {
         std::fs::create_dir(input_dir)?;
@@ -77,8 +76,9 @@ async fn read_input_for(day: u32) -> Result<String> {
             .with_context(|| format!("failed to read input from {path:?}"));
     }
 
-    let target = chrono::NaiveDate::from_ymd_opt(YEAR, 12, day).unwrap();
-    let now = chrono::Utc::now().date_naive();
+    let target = jiff::civil::date(YEAR, 12, day)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())?;
+    let now = jiff::ZonedDateTime::now();
     if target > now {
         bail!("cannot request inputs from the future");
     }
@@ -138,11 +138,11 @@ async fn main() -> Result<()> {
     }
 
     let days = match args.day {
-        Some(day) => vec![day as u32],
+        Some(day) => vec![day],
         None if args.all => {
-            let t = chrono::Local::now();
+            let t = jiff::ZonedDateTime::now();
             if t.year() > YEAR {
-                (0..DAYS.len()).map(|i| i as u32 + 1).collect()
+                (0..DAYS.len()).map(|i| i as i8 + 1).collect()
             } else if t.year() < YEAR || t.month() < 12 {
                 bail!("cannot use --all before the start of December");
             } else {
@@ -150,7 +150,7 @@ async fn main() -> Result<()> {
             }
         }
         None => {
-            let t = chrono::Local::now();
+            let t = jiff::ZonedDateTime::now();
             if t.month() != 12 || t.year() != YEAR {
                 bail!(
                     "Cannot use 'current day' outside of December {YEAR}, \
