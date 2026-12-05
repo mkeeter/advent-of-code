@@ -101,42 +101,46 @@ impl Button {
 
 pub fn solve(s: &str) -> (u64, u64) {
     let buttons = s.split(' ').map(Button::parse).collect::<Vec<_>>();
-    let mut values = HashSet::new();
+
+    // We'll reuse these allocations using std::mem::swap
+    let mut values = vec![0u64];
+    let mut next = vec![];
+
     let mut seen = HashSet::new();
-    values.insert(0u64);
-
-    let mut prev = vec![];
     for _ in 0..3 {
-        prev.clear();
-        prev.extend(values.iter().cloned());
-        for &d in &prev {
-            if seen.insert(d) {
-                for b in &buttons {
-                    values.insert(b.apply(d));
+        for &d in &values {
+            for b in &buttons {
+                let v = b.apply(d);
+                if seen.insert(v) {
+                    next.push(v);
                 }
             }
         }
+        std::mem::swap(&mut values, &mut next);
+        next.clear();
     }
-    let part1 = values.iter().cloned().sum();
+    let part1 = seen.iter().cloned().sum();
 
-    // We'll start from our previous set of numbers
+    // We'll start from our previous set of numbers, filtered to 4 digits
     values.retain(|v| *v <= 9999);
+    seen.retain(|v| *v <= 9999);
     loop {
-        prev.clear();
-        prev.extend(values.iter().cloned());
-        for &d in &prev {
-            if seen.insert(d) {
-                for b in &buttons {
-                    values.insert(b.apply(d));
+        let prev_count = seen.len();
+        for &d in &values {
+            for b in &buttons {
+                let v = b.apply(d);
+                if v <= 9999 && seen.insert(v) {
+                    next.push(v);
                 }
             }
         }
-        values.retain(|v| *v <= 9999);
-        if values.len() == prev.len() {
+        if seen.len() == prev_count {
             break;
         }
+        std::mem::swap(&mut values, &mut next);
+        next.clear();
     }
-    let part2 = values.iter().cloned().sum();
+    let part2 = seen.iter().cloned().sum();
 
     (part1, part2)
 }
