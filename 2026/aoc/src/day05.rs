@@ -102,6 +102,7 @@ impl Button {
 pub fn solve(s: &str) -> (u64, u64) {
     let buttons = s.split(' ').map(Button::parse).collect::<Vec<_>>();
     let mut values = HashSet::new();
+    let mut seen = HashSet::new();
     values.insert(0u64);
 
     let mut prev = vec![];
@@ -109,8 +110,10 @@ pub fn solve(s: &str) -> (u64, u64) {
         prev.clear();
         prev.extend(values.iter().cloned());
         for &d in &prev {
-            for b in &buttons {
-                values.insert(b.apply(d));
+            if seen.insert(d) {
+                for b in &buttons {
+                    values.insert(b.apply(d));
+                }
             }
         }
     }
@@ -122,8 +125,10 @@ pub fn solve(s: &str) -> (u64, u64) {
         prev.clear();
         prev.extend(values.iter().cloned());
         for &d in &prev {
-            for b in &buttons {
-                values.insert(b.apply(d));
+            if seen.insert(d) {
+                for b in &buttons {
+                    values.insert(b.apply(d));
+                }
             }
         }
         values.retain(|v| *v <= 9999);
