@@ -150,10 +150,15 @@ mod test {
         assert_eq!(Button::Replace(1, 8).apply(101), 808);
     }
 
+    const EXAMPLE: &str = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+
     #[test]
-    fn test() {
-        let (p1, p2) = solve("[9] [*9] [/2] [1->9] [oct] [bksp]");
-        assert_eq!(p1, 4268);
-        assert_eq!(p2, 35332647);
+    fn part1() {
+        assert_eq!(solve(EXAMPLE).0, 4268);
+    }
+
+    #[test]
+    fn part2() {
+        assert_eq!(solve(EXAMPLE).1, 35332647);
     }
 }

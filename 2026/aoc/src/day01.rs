@@ -42,9 +42,12 @@ mod test {
     "};
 
     #[test]
-    fn test() {
-        let (p1, p2) = solve(EXAMPLE);
-        assert_eq!(p1, 186276);
-        assert_eq!(p2, 193050);
+    fn part1() {
+        assert_eq!(solve(EXAMPLE).0, 186276);
+    }
+
+    #[test]
+    fn part2() {
+        assert_eq!(solve(EXAMPLE).1, 193050);
     }
 }
