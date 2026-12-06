@@ -7,8 +7,7 @@ pub struct Node(usize);
 impl std::str::FromStr for Node {
     type Err = std::num::ParseIntError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let i = s.parse::<usize>()?;
-        Ok(Self(i))
+        s.parse::<usize>().map(Self)
     }
 }
 
