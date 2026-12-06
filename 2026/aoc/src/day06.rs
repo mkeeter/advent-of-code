@@ -1,10 +1,31 @@
 use std::collections::{HashMap, HashSet, VecDeque, hash_map::Entry};
 
-type Node = usize;
+/// Strong data type for node in the light graph
+#[derive(Copy, Clone, Debug, Hash, Eq, PartialEq, PartialOrd, Ord)]
+pub struct Node(usize);
+
+impl std::str::FromStr for Node {
+    type Err = std::num::ParseIntError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let i = s.parse::<usize>()?;
+        Ok(Self(i))
+    }
+}
+
+impl std::fmt::Display for Node {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// Type for a graph of nodes
 type Graph = HashMap<Node, HashSet<Node>>;
+
+/// BFS data, which is a map from node to distance (from a starting location)
 type Bfs = HashMap<Node, usize>;
 
-fn bfs(start: usize, edges: &Graph) -> Bfs {
+/// Build a BFS graph from the given starting position
+fn bfs(start: Node, edges: &Graph) -> Bfs {
     let mut dist = HashMap::new();
     let mut queue = VecDeque::new();
     queue.push_back((start, 0));
@@ -22,15 +43,23 @@ fn bfs(start: usize, edges: &Graph) -> Bfs {
     dist
 }
 
-pub fn solve(s: &str) -> (usize, String) {
-    solve_with_pins(s, &[(1, (47, 30)), (2, (29, 59)), (3, (56, 35))], 2026)
+pub fn solve(s: &str) -> (Node, String) {
+    solve_with_pins(
+        s,
+        &[
+            (Node(1), (47, 30)),
+            (Node(2), (29, 59)),
+            (Node(3), (56, 35)),
+        ],
+        Node(2026),
+    )
 }
 
 fn solve_with_pins(
     s: &str,
     pins: &[(Node, (i64, i64))],
     target: Node,
-) -> (usize, String) {
+) -> (Node, String) {
     let mut edges: Graph = HashMap::new();
     for line in s.trim().lines() {
         let mut iter = line.split('-');
@@ -87,7 +116,7 @@ fn solve_with_pins(
     //      y' = d*x + e*y + f
     //
     // We'll be lazy and just check all rotation/reflections, and find one for
-    // which x/y is consistent
+    // which c and f are consistent
     let mut part2 = None;
     for [a, b, c, d] in
         &[[1, 0, 0, 1], [0, -1, 1, 0], [-1, 0, 0, -1], [0, 1, -1, 0]]
@@ -139,14 +168,18 @@ mod test {
     fn solve() -> (Node, String) {
         solve_with_pins(
             EXAMPLE,
-            &[(1, (11, 20)), (2, (10, 22)), (3, (12, 20))],
-            7,
+            &[
+                (Node(1), (11, 20)),
+                (Node(2), (10, 22)),
+                (Node(3), (12, 20)),
+            ],
+            Node(7),
         )
     }
 
     #[test]
     fn part1() {
-        assert_eq!(solve().0, 6);
+        assert_eq!(solve().0, Node(6));
     }
 
     #[test]
