@@ -89,33 +89,33 @@ fn solve_with_pins(
     let corner_b = *corner_a_bfs
         .iter()
         .filter(|(c, d)| **d == side - 1 && edges[c].len() == 2)
-        .min()
+        .min() // undo HashMap randomization
         .unwrap()
         .0;
     let corner_b_bfs = bfs(corner_b, &edges);
-    let distance_to_center = side - 1;
-    let part1 = *edges
-        .keys()
-        .find(|n| {
-            corner_a_bfs[n] == distance_to_center
-                && corner_b_bfs[n] == distance_to_center
-        })
-        .unwrap();
 
+    // Find (x, y) position from our two corners
+    let side = i64::try_from(side).unwrap();
     let pos = |node| {
         let da = i64::try_from(corner_a_bfs[&node]).unwrap();
         let db = i64::try_from(corner_b_bfs[&node]).unwrap();
-        let y = (da + db - i64::try_from(side).unwrap() + 1) / 2;
+        let y = (da + db - side + 1) / 2;
         let x = da - y;
         (x, y)
     };
+    // The center is the point at (side / 2, side / 2)
+    let part1 = *edges
+        .keys()
+        .find(|n| pos(**n) == (side / 2, side / 2))
+        .unwrap();
 
     // We want to solve for a rigid transform:
-    //      x' = a*x + b*y + c
-    //      y' = d*x + e*y + f
     //
-    // We'll be lazy and just check all rotation/reflections, and find one for
-    // which c and f are consistent
+    //      x' = a*x + b*y + dx
+    //      y' = c*x + d*y + dy
+    //
+    // We'll check all eight rotation/reflections, and find one for which dx and
+    // dy are consistent across all pinned points
     let mut part2 = None;
     for [a, b, c, d] in
         &[[1, 0, 0, 1], [0, -1, 1, 0], [-1, 0, 0, -1], [0, 1, -1, 0]]
@@ -123,29 +123,23 @@ fn solve_with_pins(
         for reflect in [-1, 1] {
             let a = a * reflect;
             let b = b * reflect;
-            let mut prev_dx = None;
-            let mut prev_dy = None;
+            let mut offset = None;
             let mut okay = true;
             for (p, (px, py)) in pins {
                 let (gx, gy) = pos(*p);
                 let dx = a * gx + b * gy - px;
                 let dy = c * gx + d * gy - py;
-                okay &= prev_dx.is_none_or(|p| p == dx);
-                okay &= prev_dy.is_none_or(|p| p == dy);
-                prev_dx = Some(dx);
-                prev_dy = Some(dy);
+                okay &= offset.is_none_or(|o| o == (dx, dy));
+                offset = Some((dx, dy));
             }
-            if okay {
+            if okay && let Some((dx, dy)) = offset {
                 assert!(part2.is_none(), "multiple valid transforms");
                 let (gx, gy) = pos(target);
-                part2 = Some((
-                    a * gx + b * gy - prev_dx.unwrap(),
-                    c * gx + d * gy - prev_dy.unwrap(),
-                ));
+                part2 = Some((a * gx + b * gy - dx, c * gx + d * gy - dy));
             }
         }
     }
-    let part2 = part2.expect("no transform found");
+    let part2 = part2.expect("no correct transform found");
 
     (part1, format!("{},{}", part2.0, part2.1))
 }
