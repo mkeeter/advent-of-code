@@ -80,50 +80,18 @@ fn parse(s: &str) -> Rule<'_> {
 }
 
 fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
-    // Prune the graph to only constraints that touch the target
-    let mut edges: HashMap<&str, HashSet<&str>> = HashMap::new();
-    let mut insert_edge = |a, b| {
-        edges.entry(a).or_default().insert(b);
-        edges.entry(b).or_default().insert(a);
-    };
-    for rule in rules {
-        match rule {
-            Rule::Pos { .. } => (),
-            Rule::Offset { from, to, .. } => {
-                insert_edge(from, to);
-            }
-            Rule::Between { a, n, b } => {
-                insert_edge(n, a);
-                insert_edge(n, b);
-                insert_edge(a, b);
-            }
-        }
-    }
-    let mut seen = HashSet::new();
-    let mut todo = vec![target];
-    while let Some(n) = todo.pop() {
-        if seen.insert(n) {
-            todo.extend(edges[n].iter());
-        }
-    }
-    let rules = rules
+    // Time for Gaussian elimination!
+    let solved = rules
         .iter()
-        .cloned()
-        .filter(|r| match r {
-            Rule::Between { a, n, b } => {
-                seen.contains(a) && seen.contains(b) && seen.contains(n)
-            }
-            Rule::Pos { n, .. } => seen.contains(n),
-            Rule::Offset { from, to, .. } => {
-                seen.contains(from) && seen.contains(to)
+        .filter_map(|r| {
+            if let Rule::Pos { n, .. } = r {
+                Some(*n)
+            } else {
+                None
             }
         })
-        .collect::<Vec<_>>();
-
-    // Time for Gaussian elimination!  We'll first find all of our variables,
-    // doing some tuple trickery to ensure that our targets are sorted last on
-    // the list (meaning Gaussian Elimination will solve them directly)
-    let nodes = rules
+        .collect::<BTreeSet<_>>();
+    let mut nodes = rules
         .iter()
         .flat_map(|r| match r {
             Rule::Pos { n, .. } => [Some(*n), None, None],
@@ -131,9 +99,11 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
             Rule::Between { a, n, b } => [Some(*a), Some(*n), Some(*b)],
         })
         .flatten()
-        .map(|n| if n == target { (1, n) } else { (0, n) })
-        .collect::<BTreeSet<_>>();
-    let nodes = nodes.into_iter().map(|(_weight, n)| n).collect::<Vec<_>>();
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    nodes.sort_by_key(|r| solved.contains(r));
+    println!("PRESOLVED: {}", solved.len());
 
     #[derive(Copy, Clone, Debug, Hash, PartialEq, Eq, Ord, PartialOrd)]
     enum Key<'a> {
@@ -179,78 +149,7 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
         .collect::<Vec<_>>();
 
     // This is the part that actually does Gaussian elimination
-    for row in 0..eqns.len() {
-        let k = if row % 2 == 0 {
-            Key::X(nodes[row / 2])
-        } else {
-            Key::Y(nodes[row / 2])
-        };
-        // Find an equation with a non-zero value for this key and swap it into
-        // this row.
-        let Some(i) = eqns[row..]
-            .iter()
-            .position(|e| e.get(&k).is_some_and(|v| *v != 0))
-        else {
-            continue;
-        };
-        eqns.swap(row, i + row);
-
-        // Then reduce all subsequent rows
-        let (e, rest) = eqns.split_at_mut(row + 1);
-        let e = e.last().unwrap();
-        let v = e[&k];
-        for r in rest {
-            if let Some(&u) = r.get(&k) {
-                for (k, w) in e {
-                    let ent = r.entry(*k).or_default();
-                    *ent *= v;
-                    *ent -= w * u;
-                }
-                assert_eq!(r.get(&k).cloned(), Some(0));
-            }
-            r.retain(|_k, v| *v != 0);
-        }
-    }
-
-    // At this point, collect all solved equations
-    let mut solved = HashMap::new(); // name -> (numerator, denominator)
-    for e in &eqns {
-        if e.len() == 2
-            && let Some(o) = e.get(&Key::Output)
-        {
-            let (k, v) =
-                e.iter().find(|(k, _v)| !matches!(k, Key::Output)).unwrap();
-            solved.insert(*k, (*o, *v));
-        }
-    }
-    if let Some(px) = solved.get(&Key::X(target))
-        && let Some(py) = solved.get(&Key::Y(target))
-    {
-        println!("{px:?}, {py:?}");
-        return (px.0 / px.1, py.0 / py.1);
-    }
-
-    ////////////////////////////////////////////////////////////////////////////////
-    let mut pinned = HashSet::new();
-    loop {
-        // AHHHHHHHH
-        println!("----------------------------------------");
-
-        // Pick the next unsolved variable to pin to (0,0)
-        let &next = nodes
-            .iter()
-            .find(|n| {
-                !solved.contains_key(&Key::X(n))
-                    && !solved.contains_key(&Key::Y(n))
-                    && !pinned.contains(*n)
-            })
-            .unwrap();
-        eqns.push([(Key::X(next), 1), (Key::Output, 1)].into_iter().collect());
-        eqns.push([(Key::Y(next), 1), (Key::Output, 1)].into_iter().collect());
-        pinned.insert(next);
-        println!("{} eqns, {} nodes", eqns.len(), nodes.len());
-
-        // This is the part that actually does Gaussian elimination
+    for i in 0.. {
         for row in 0..eqns.len() {
             let k = if row % 2 == 0 {
                 Key::X(nodes[row / 2])
@@ -259,9 +158,11 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
             };
             // Find an equation with a non-zero value for this key and swap it into
             // this row.
-            let Some(i) = eqns[row..]
+            let Some((i, _e)) = eqns[row..]
                 .iter()
-                .position(|e| e.get(&k).is_some_and(|v| *v != 0))
+                .enumerate()
+                .filter(|(_i, e)| e.get(&k).is_some_and(|v| *v != 0))
+                .max_by_key(|(_i, e)| e.len())
             else {
                 continue;
             };
@@ -284,33 +185,31 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
             }
         }
 
-        let mut solved = HashMap::new(); // name -> (numerator, denominator)
-        let mut overconstrained = false;
-        for e in eqns.iter() {
-            if e.len() == 2
-                && let Some(o) = e.get(&Key::Output)
-            {
-                let (k, v) =
-                    e.iter().find(|(k, _v)| !matches!(k, Key::Output)).unwrap();
-                solved.insert(*k, (*o, *v));
-            }
-            if e.len() == 1
-                && let Some(o) = e.get(&Key::Output)
-                && *o != 0
-            {
-                overconstrained = true;
-            }
-        }
-        if overconstrained {
-            // Remove the latest pinned point
-            eqns.pop();
-            eqns.pop();
-        } else if let Some(px) = solved.get(&Key::X(target))
-            && let Some(py) = solved.get(&Key::Y(target))
+        let solved = eqns
+            .iter()
+            .filter_map(|e| {
+                if e.len() == 2
+                    && let Some(o) = e.get(&Key::Output)
+                    && let Some((k, v)) = e.iter().next()
+                {
+                    Some((*k, (*v, *o)))
+                } else {
+                    None
+                }
+            })
+            .collect::<BTreeMap<_, _>>();
+        if let Some(dx) = solved.get(&Key::X(target))
+            && let Some(dy) = solved.get(&Key::Y(target))
         {
-            return (px.0 / px.1, py.0 / py.1);
+            println!("GOT IT");
         }
+        println!("solved {} / {}", solved.len(), eqns.len());
+
+        nodes.swap(0, i + 1);
     }
+
+    panic!("ahhhH");
+    (0, 0)
 }
 
 pub fn solve(s: &str) -> (String, String) {
