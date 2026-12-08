@@ -130,10 +130,10 @@ fn solve_ge<'a, const N: usize>(
         }
     }
 
-    // This happens to work without back-substitution, lucky us!
     let mut out = [0i64; N];
     for (o, t) in out.iter_mut().zip(targets).rev() {
         let out = eqns.pop().unwrap();
+        // This happens to work without back-substitution, lucky us!
         assert_eq!(out.len(), 2);
         *o = out[&Key::Const] / out[&Key::Var(t)];
     }
