@@ -79,6 +79,10 @@ fn parse(s: &str) -> Rule<'_> {
     }
 }
 
+fn parse_rules(s: &str) -> Vec<Rule<'_>> {
+    s.trim().lines().map(parse).collect()
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd)]
 enum Key<'a> {
     Var(&'a str),
@@ -176,7 +180,7 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
 }
 
 pub fn solve(s: &str) -> (String, String) {
-    let rules = s.trim().lines().map(parse).collect::<Vec<_>>();
+    let rules = parse_rules(s);
 
     let (p1x, p1y) = resolve("SHOVEL", &rules);
     let (p2x, p2y) = resolve("X", &rules);
@@ -186,7 +190,7 @@ pub fn solve(s: &str) -> (String, String) {
 
 #[cfg(test)]
 mod test {
-    use super::{parse, resolve};
+    use super::{parse_rules, resolve};
 
     const EXAMPLE: &str = indoc::indoc! {"
         A is at 10606,13707
@@ -200,7 +204,7 @@ mod test {
     "};
     #[test]
     fn part1() {
-        let rules = EXAMPLE.trim().lines().map(parse).collect::<Vec<_>>();
+        let rules = parse_rules(EXAMPLE);
         assert_eq!(resolve("SHOVEL", &rules), (10185, 13797));
     }
 }
