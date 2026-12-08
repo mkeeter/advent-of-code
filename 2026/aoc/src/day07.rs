@@ -91,14 +91,15 @@ enum Key<'a> {
 }
 
 /// Solve a system of equations with Gaussian elimination
-fn solve_ge<'a>(target: &'a str, mut eqns: Vec<BTreeMap<Key<'a>, i64>>) -> i64 {
+fn solve_ge<'a, const N: usize>(
+    targets: [&'a str; N],
+    mut eqns: Vec<BTreeMap<Key<'a>, i64>>,
+) -> [i64; N] {
     // Add a dummy equation.  We expect the Pos(target) to be eliminated,
     // leaving the Var and a Const with the true value
-    eqns.push(
-        [(Key::Pos(target), -1), (Key::Var(target), 1)]
-            .into_iter()
-            .collect(),
-    );
+    for t in targets {
+        eqns.push([(Key::Pos(t), -1), (Key::Var(t), 1)].into_iter().collect());
+    }
 
     // This is the part that actually does Gaussian elimination
     for row in 0..eqns.len() {
@@ -130,12 +131,19 @@ fn solve_ge<'a>(target: &'a str, mut eqns: Vec<BTreeMap<Key<'a>, i64>>) -> i64 {
     }
 
     // This happens to work without back-substitution, lucky us!
-    let out = eqns.pop().unwrap();
-    assert_eq!(out.len(), 2);
-    out[&Key::Const] / out[&Key::Var(target)]
+    let mut out = [0i64; N];
+    for (o, t) in out.iter_mut().zip(targets).rev() {
+        let out = eqns.pop().unwrap();
+        assert_eq!(out.len(), 2);
+        *o = out[&Key::Const] / out[&Key::Var(t)];
+    }
+    out
 }
 
-fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
+fn resolve<'a, const N: usize>(
+    targets: [&'a str; N],
+    rules: &[Rule<'a>],
+) -> [(i64, i64); N] {
     // We'll build separate systems of equations for X and Y, since they are
     // totally independent (and we might as well minimize matrix size)
     let mut eqns_x = vec![];
@@ -174,18 +182,21 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
         eqns_y.push(ry);
     }
 
-    let x = solve_ge(target, eqns_x);
-    let y = solve_ge(target, eqns_y);
-    (x, y)
+    let x = solve_ge(targets, eqns_x);
+    let y = solve_ge(targets, eqns_y);
+    let mut out = [(0i64, 0i64); N];
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = (x[i], y[i]);
+    }
+    out
 }
 
 pub fn solve(s: &str) -> (String, String) {
     let rules = parse_rules(s);
 
-    let (p1x, p1y) = resolve("SHOVEL", &rules);
-    let (p2x, p2y) = resolve("X", &rules);
+    let [p1, p2] = resolve(["SHOVEL", "X"], &rules);
 
-    (format!("{p1x},{p1y}"), format!("{p2x},{p2y}"))
+    (format!("{},{}", p1.0, p1.1), format!("{},{}", p2.0, p2.1))
 }
 
 #[cfg(test)]
@@ -205,6 +216,6 @@ mod test {
     #[test]
     fn part1() {
         let rules = parse_rules(EXAMPLE);
-        assert_eq!(resolve("SHOVEL", &rules), (10185, 13797));
+        assert_eq!(resolve(["SHOVEL"], &rules)[0], (10185, 13797));
     }
 }
