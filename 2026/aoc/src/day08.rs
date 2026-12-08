@@ -27,7 +27,7 @@ fn get_pos(seed_len: usize, mut i: usize) -> usize {
 
         // Find which chunk we're in, i.e.
         // i_: 0 1 2 3 4 5 6 7 8 9
-        // p:  1 2 2 3 3 3 4 4 4 4
+        // c:  1 2 2 3 3 3 4 4 4 4
         let p = (-1.0 + ((1 + 4 * i_ * 2) as f64).sqrt()) / 2.0;
         let c = p.floor() as usize + 1;
         let chunk_start = (c - 1) * c / 2;
