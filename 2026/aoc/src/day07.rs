@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 #[derive(Copy, Clone, Debug)]
 enum Rule<'a> {
@@ -81,35 +81,12 @@ fn parse(s: &str) -> Rule<'_> {
 
 fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
     // Time for Gaussian elimination!
-    let solved = rules
-        .iter()
-        .filter_map(|r| {
-            if let Rule::Pos { n, .. } = r {
-                Some(*n)
-            } else {
-                None
-            }
-        })
-        .collect::<BTreeSet<_>>();
-    let mut nodes = rules
-        .iter()
-        .flat_map(|r| match r {
-            Rule::Pos { n, .. } => [Some(*n), None, None],
-            Rule::Offset { from, to, .. } => [Some(*from), Some(*to), None],
-            Rule::Between { a, n, b } => [Some(*a), Some(*n), Some(*b)],
-        })
-        .flatten()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    nodes.sort_by_key(|r| solved.contains(r));
-    println!("PRESOLVED: {}", solved.len());
-
     #[derive(Copy, Clone, Debug, Hash, PartialEq, Eq, Ord, PartialOrd)]
     enum Key<'a> {
+        Var(&'a str, char),
         X(&'a str),
         Y(&'a str),
-        Output,
+        Const,
     }
 
     let mut eqns = rules
@@ -120,19 +97,19 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
             match r {
                 Rule::Pos { n, x, y } => {
                     rx.insert(Key::X(n), 1);
-                    rx.insert(Key::Output, *x);
+                    rx.insert(Key::Const, *x);
 
                     ry.insert(Key::Y(n), 1);
-                    ry.insert(Key::Output, *y);
+                    ry.insert(Key::Const, *y);
                 }
                 Rule::Offset { from, dx, dy, to } => {
                     rx.insert(Key::X(to), 1);
                     rx.insert(Key::X(from), -1);
-                    rx.insert(Key::Output, *dx);
+                    rx.insert(Key::Const, *dx);
 
                     ry.insert(Key::Y(to), 1);
                     ry.insert(Key::Y(from), -1);
-                    ry.insert(Key::Output, *dy);
+                    ry.insert(Key::Const, *dy);
                 }
                 Rule::Between { a, n, b } => {
                     rx.insert(Key::X(a), 1);
@@ -148,68 +125,58 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
         })
         .collect::<Vec<_>>();
 
-    // This is the part that actually does Gaussian elimination
-    for i in 0.. {
-        for row in 0..eqns.len() {
-            let k = if row % 2 == 0 {
-                Key::X(nodes[row / 2])
-            } else {
-                Key::Y(nodes[row / 2])
-            };
-            // Find an equation with a non-zero value for this key and swap it into
-            // this row.
-            let Some((i, _e)) = eqns[row..]
-                .iter()
-                .enumerate()
-                .filter(|(_i, e)| e.get(&k).is_some_and(|v| *v != 0))
-                .max_by_key(|(_i, e)| e.len())
-            else {
-                continue;
-            };
-            eqns.swap(row, i + row);
+    // Add two dummy equations.  We expect the X(target) and Y(target) to be
+    // eliminated, leaving the Var and a Const with the true value
+    eqns.push(
+        [(Key::X(target), -1), (Key::Var(target, 'x'), 1)]
+            .into_iter()
+            .collect(),
+    );
+    eqns.push(
+        [(Key::Y(target), -1), (Key::Var(target, 'y'), 1)]
+            .into_iter()
+            .collect(),
+    );
 
-            // Then reduce all subsequent rows
-            let (e, rest) = eqns.split_at_mut(row + 1);
-            let e = e.last().unwrap();
-            let v = e[&k];
-            for r in rest {
-                if let Some(&u) = r.get(&k) {
-                    for (k, w) in e {
-                        let ent = r.entry(*k).or_default();
-                        *ent *= v;
-                        *ent -= w * u;
-                    }
-                    assert_eq!(r.get(&k).cloned(), Some(0));
+    // This is the part that actually does Gaussian elimination
+    for row in 0..eqns.len() {
+        let (&k, _) = eqns[row].iter().next().unwrap();
+
+        // Then reduce all subsequent rows
+        let (e, rest) = eqns.split_at_mut(row + 1);
+        let e = e.last().unwrap();
+        let v = e[&k];
+        for r in rest {
+            if let Some(&u) = r.get(&k) {
+                for value in r.values_mut() {
+                    *value *= v;
                 }
+                for (k, w) in e {
+                    let ent = r.entry(*k).or_default();
+                    *ent -= w * u;
+                }
+                assert_eq!(r.get(&k).cloned(), Some(0));
                 r.retain(|_k, v| *v != 0);
+                // Poor man's GCD!
+                for p in [2, 3, 5, 7] {
+                    while r.values().all(|v| v % p == 0) {
+                        r.values_mut().for_each(|v| *v /= p)
+                    }
+                }
             }
         }
-
-        let solved = eqns
-            .iter()
-            .filter_map(|e| {
-                if e.len() == 2
-                    && let Some(o) = e.get(&Key::Output)
-                    && let Some((k, v)) = e.iter().next()
-                {
-                    Some((*k, (*v, *o)))
-                } else {
-                    None
-                }
-            })
-            .collect::<BTreeMap<_, _>>();
-        if let Some(dx) = solved.get(&Key::X(target))
-            && let Some(dy) = solved.get(&Key::Y(target))
-        {
-            println!("GOT IT");
-        }
-        println!("solved {} / {}", solved.len(), eqns.len());
-
-        nodes.swap(0, i + 1);
     }
 
-    panic!("ahhhH");
-    (0, 0)
+    // This happens to work without back-substitution, lucky us!
+    let mut iter = eqns.iter().rev();
+    let y = iter.next().unwrap();
+    let x = iter.next().unwrap();
+    assert_eq!(y.len(), 2);
+    assert_eq!(x.len(), 2);
+    (
+        x[&Key::Const] / x[&Key::Var(target, 'x')],
+        y[&Key::Const] / y[&Key::Var(target, 'y')],
+    )
 }
 
 pub fn solve(s: &str) -> (String, String) {
