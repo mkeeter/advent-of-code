@@ -79,61 +79,19 @@ fn parse(s: &str) -> Rule<'_> {
     }
 }
 
-fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
-    // Time for Gaussian elimination!
-    #[derive(Copy, Clone, Debug, Hash, PartialEq, Eq, Ord, PartialOrd)]
-    enum Key<'a> {
-        Var(&'a str, char),
-        X(&'a str),
-        Y(&'a str),
-        Const,
-    }
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd)]
+enum Key<'a> {
+    Var(&'a str),
+    Pos(&'a str),
+    Const,
+}
 
-    let mut eqns = rules
-        .iter()
-        .flat_map(|r| {
-            let mut rx = BTreeMap::new();
-            let mut ry = BTreeMap::new();
-            match r {
-                Rule::Pos { n, x, y } => {
-                    rx.insert(Key::X(n), 1);
-                    rx.insert(Key::Const, *x);
-
-                    ry.insert(Key::Y(n), 1);
-                    ry.insert(Key::Const, *y);
-                }
-                Rule::Offset { from, dx, dy, to } => {
-                    rx.insert(Key::X(to), 1);
-                    rx.insert(Key::X(from), -1);
-                    rx.insert(Key::Const, *dx);
-
-                    ry.insert(Key::Y(to), 1);
-                    ry.insert(Key::Y(from), -1);
-                    ry.insert(Key::Const, *dy);
-                }
-                Rule::Between { a, n, b } => {
-                    rx.insert(Key::X(a), 1);
-                    rx.insert(Key::X(b), 1);
-                    rx.insert(Key::X(n), -2);
-
-                    ry.insert(Key::Y(a), 1);
-                    ry.insert(Key::Y(b), 1);
-                    ry.insert(Key::Y(n), -2);
-                }
-            }
-            [rx, ry]
-        })
-        .collect::<Vec<_>>();
-
-    // Add two dummy equations.  We expect the X(target) and Y(target) to be
-    // eliminated, leaving the Var and a Const with the true value
+/// Solve a system of equations with Gaussian elimination
+fn solve_ge<'a>(target: &'a str, mut eqns: Vec<BTreeMap<Key<'a>, i64>>) -> i64 {
+    // Add a dummy equation.  We expect the Pos(target) to be eliminated,
+    // leaving the Var and a Const with the true value
     eqns.push(
-        [(Key::X(target), -1), (Key::Var(target, 'x'), 1)]
-            .into_iter()
-            .collect(),
-    );
-    eqns.push(
-        [(Key::Y(target), -1), (Key::Var(target, 'y'), 1)]
+        [(Key::Pos(target), -1), (Key::Var(target), 1)]
             .into_iter()
             .collect(),
     );
@@ -157,7 +115,7 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
                 }
                 assert_eq!(r.get(&k).cloned(), Some(0));
                 r.retain(|_k, v| *v != 0);
-                // Poor man's GCD!
+                // Poor man's GCD to avoid overflows
                 for p in [2, 3, 5, 7] {
                     while r.values().all(|v| v % p == 0) {
                         r.values_mut().for_each(|v| *v /= p)
@@ -168,15 +126,53 @@ fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
     }
 
     // This happens to work without back-substitution, lucky us!
-    let mut iter = eqns.iter().rev();
-    let y = iter.next().unwrap();
-    let x = iter.next().unwrap();
-    assert_eq!(y.len(), 2);
-    assert_eq!(x.len(), 2);
-    (
-        x[&Key::Const] / x[&Key::Var(target, 'x')],
-        y[&Key::Const] / y[&Key::Var(target, 'y')],
-    )
+    let out = eqns.pop().unwrap();
+    assert_eq!(out.len(), 2);
+    out[&Key::Const] / out[&Key::Var(target)]
+}
+
+fn resolve<'a>(target: &'a str, rules: &[Rule<'a>]) -> (i64, i64) {
+    // We'll build separate systems of equations for X and Y, since they are
+    // totally independent (and we might as well minimize matrix size)
+    let mut eqns_x = vec![];
+    let mut eqns_y = vec![];
+    for r in rules {
+        let mut rx = BTreeMap::new();
+        let mut ry = BTreeMap::new();
+        match r {
+            Rule::Pos { n, x, y } => {
+                rx.insert(Key::Pos(n), 1);
+                rx.insert(Key::Const, *x);
+
+                ry.insert(Key::Pos(n), 1);
+                ry.insert(Key::Const, *y);
+            }
+            Rule::Offset { from, dx, dy, to } => {
+                rx.insert(Key::Pos(to), 1);
+                rx.insert(Key::Pos(from), -1);
+                rx.insert(Key::Const, *dx);
+
+                ry.insert(Key::Pos(to), 1);
+                ry.insert(Key::Pos(from), -1);
+                ry.insert(Key::Const, *dy);
+            }
+            Rule::Between { a, n, b } => {
+                rx.insert(Key::Pos(a), 1);
+                rx.insert(Key::Pos(b), 1);
+                rx.insert(Key::Pos(n), -2);
+
+                ry.insert(Key::Pos(a), 1);
+                ry.insert(Key::Pos(b), 1);
+                ry.insert(Key::Pos(n), -2);
+            }
+        }
+        eqns_x.push(rx);
+        eqns_y.push(ry);
+    }
+
+    let x = solve_ge(target, eqns_x);
+    let y = solve_ge(target, eqns_y);
+    (x, y)
 }
 
 pub fn solve(s: &str) -> (String, String) {
