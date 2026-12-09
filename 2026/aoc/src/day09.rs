@@ -53,27 +53,48 @@ impl Map {
 }
 
 fn get_constrained(map: &Map, x: i64, y: i64) -> Option<char> {
-    let n = map.get(x, y - 1);
-    let s = map.get(x, y + 1);
-    let e = map.get(x + 1, y);
-    let w = map.get(x - 1, y);
+    // We'll convert directions to the set of '*#.' based on position
+    let n = match map.get(x, y - 1) {
+        '#' | 'J' | 'L' | '-' => '#',
+        '|' | '7' | 'F' => '*',
+        '.' => '.',
+        c => panic!("unexpected character '{c}'"),
+    };
+    let s = match map.get(x, y + 1) {
+        '#' | '7' | 'F' | '-' => '#',
+        '|' | 'L' | 'J' => '*',
+        '.' => '.',
+        c => panic!("unexpected character '{c}'"),
+    };
+    let e = match map.get(x + 1, y) {
+        '#' | 'L' | 'F' | '|' => '#',
+        '7' | 'J' | '-' => '*',
+        '.' => '.',
+        c => panic!("unexpected character '{c}'"),
+    };
+    let w = match map.get(x - 1, y) {
+        '#' | 'J' | '7' | '|' => '#',
+        'F' | 'L' | '-' => '*',
+        '.' => '.',
+        c => panic!("unexpected character '{c}'"),
+    };
     #[rustfmt::skip]
     let c = match (n, s, e, w) {
         // Any pattern with two blocked sides is solved
-        ('#'|'J'|'L'|'-','#'|'7'|'F'|'-', _,              _             )=> '-',
-        ('#'|'J'|'L'|'-', _,             '#'|'L'|'F'|'|', _             )=> '7',
-        ('#'|'J'|'L'|'-', _,              _,             '#'|'J'|'7'|'|')=> 'F',
-        ( _,             '#'|'7'|'F'|'-','#'|'L'|'F'|'|', _             )=> 'J',
-        ( _,             '#'|'7'|'F'|'-', _,             '#'|'J'|'7'|'|')=> 'L',
-        ( _,              _,             '#'|'L'|'F'|'|','#'|'J'|'7'|'|')=> '|',
+        ('#', '#',  _,   _ ) => '-',
+        ('#',  _,  '#',  _ ) => '7',
+        ('#',  _,   _,  '#') => 'F',
+        ( _,  '#', '#',  _ ) => 'J',
+        ( _,  '#',  _,  '#') => 'L',
+        ( _,   _,  '#', '#') => '|',
 
         // Any pattern with two connected sides is also solved
-        ( _,          _,         '7'|'J'|'-','F'|'L'|'-')=> '-',
-        ( _,         '|'|'L'|'J', _,         'F'|'L'|'-')=> '7',
-        ( _,         '|'|'L'|'J','7'|'J'|'-', _         )=> 'F',
-        ('|'|'7'|'F', _,          _,         'F'|'L'|'-')=> 'J',
-        ('|'|'7'|'F', _,         '7'|'J'|'-', _         )=> 'L',
-        ('|'|'7'|'F','|'|'J'|'L', _,          _         )=> '|',
+        ( _,   _,  '*', '*')=> '-',
+        ( _,  '*',  _,  '*')=> '7',
+        ( _,  '*', '*',  _ )=> 'F',
+        ('*',  _,   _,  '*')=> 'J',
+        ('*',  _,  '*',  _ )=> 'L',
+        ('*', '*',  _,   _ )=> '|',
 
         _ => return None,
     };
