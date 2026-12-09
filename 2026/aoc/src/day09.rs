@@ -1,14 +1,62 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-fn get_constrained(
-    map: &BTreeMap<(i64, i64), char>,
-    x: i64,
-    y: i64,
-) -> Option<char> {
-    let n = map.get(&(x, y - 1)).cloned().unwrap_or('#');
-    let s = map.get(&(x, y + 1)).cloned().unwrap_or('#');
-    let e = map.get(&(x + 1, y)).cloned().unwrap_or('#');
-    let w = map.get(&(x - 1, y)).cloned().unwrap_or('#');
+struct Map {
+    width: usize,
+    data: Vec<u8>,
+}
+
+impl From<BTreeMap<(i64, i64), char>> for Map {
+    fn from(value: BTreeMap<(i64, i64), char>) -> Self {
+        let (w, h) =
+            value.last_key_value().map(|((x, y), _)| (*x, *y)).unwrap();
+        let width = usize::try_from(w + 1).unwrap();
+        let height = usize::try_from(h + 1).unwrap();
+        let mut data = vec![0u8; width * height];
+        for ((x, y), c) in value {
+            let x = usize::try_from(x).unwrap();
+            let y = usize::try_from(y).unwrap();
+            data[x + y * width] = u8::try_from(c).unwrap();
+        }
+        Map { width, data }
+    }
+}
+
+impl Map {
+    fn get(&self, x: i64, y: i64) -> char {
+        let Ok(x) = usize::try_from(x) else {
+            return '#';
+        };
+        let Ok(y) = usize::try_from(y) else {
+            return '#';
+        };
+        if x >= self.width {
+            return '#';
+        }
+        self.data
+            .get(x + y * self.width)
+            .map(|c| char::from(*c))
+            .unwrap_or('#')
+    }
+
+    fn iter(&self) -> impl Iterator<Item = ((usize, usize), char)> {
+        self.data
+            .iter()
+            .enumerate()
+            .map(|(i, c)| ((i % self.width, i / self.width), char::from(*c)))
+    }
+
+    fn insert(&mut self, x: i64, y: i64, c: char) {
+        let x = usize::try_from(x).unwrap();
+        let y = usize::try_from(y).unwrap();
+        self.data[x + y * self.width] = u8::try_from(c).unwrap();
+    }
+}
+
+fn get_constrained(map: &Map, x: i64, y: i64) -> Option<char> {
+    let n = map.get(x, y - 1);
+    let s = map.get(x, y + 1);
+    let e = map.get(x + 1, y);
+    let w = map.get(x - 1, y);
     #[rustfmt::skip]
     let c = match (n, s, e, w) {
         // Any pattern with two blocked sides is solved
@@ -45,40 +93,20 @@ pub fn solve(s: &str) -> (usize, usize) {
             }
         }
     }
+    let mut map = Map::from(map);
 
     let mut next = BTreeSet::new();
     while !todo.is_empty() {
         next.clear();
         for &(x, y) in &todo {
-            if map.get(&(x, y)).is_none_or(|c| *c != '.') {
+            if map.get(x, y) != '.' {
                 continue;
             }
-            let n = map.get(&(x, y - 1)).cloned().unwrap_or('#');
-            let s = map.get(&(x, y + 1)).cloned().unwrap_or('#');
-            let e = map.get(&(x + 1, y)).cloned().unwrap_or('#');
-            let w = map.get(&(x - 1, y)).cloned().unwrap_or('#');
-            #[rustfmt::skip]
-            let c = match (n, s, e, w) {
-                // Any pattern with two blocked sides is solved
-                ('#'|'J'|'L'|'-', '#'|'7'|'F'|'-', _, _) => '-',
-                ('#'|'J'|'L'|'-', _,               '#'|'L'|'F'|'|', _) => '7',
-                ('#'|'J'|'L'|'-', _, _, '#'|'J'|'7'|'|') => 'F',
-                (_, '#'|'7'|'F'|'-', '#'|'L'|'F'|'|', _) => 'J',
-                (_, '#'|'7'|'F'|'-', _, '#'|'J'|'7'|'|') => 'L',
-                (_, _, '#'|'L'|'F'|'|', '#'|'J'|'7'|'|') => '|',
-
-                // Any pattern with two connected sides is also solved
-                (_, _, '7'|'J'|'-', 'F'|'L'|'-') => '-',
-                (_, '|'|'L'|'J', _, 'F'|'L'|'-') => '7',
-                (_, '|'|'L'|'J', '7'|'J'|'-', _) => 'F',
-                ('|'|'7'|'F', _, _, 'F'|'L'|'-') => 'J',
-                ('|'|'7'|'F', _, '7'|'J'|'-', _) => 'L',
-                ('|'|'7'|'F', '|'|'J'|'L', _, _) => '|',
-
-                _ => continue,
+            let Some(c) = get_constrained(&map, x, y) else {
+                continue;
             };
             // New places to check are adjacent to modified tiles
-            map.insert((x, y), c);
+            map.insert(x, y, c);
             for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                 next.insert((x + dx, y + dy));
             }
@@ -98,7 +126,7 @@ pub fn solve(s: &str) -> (usize, usize) {
                 'J' => 13,
                 _ => 0,
             };
-            usize::try_from(s * (1 + y + x * 1000)).unwrap()
+            s * (1 + y + x * 1000)
         })
         .sum();
 
