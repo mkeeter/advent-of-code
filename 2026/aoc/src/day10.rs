@@ -94,7 +94,6 @@ fn solve_broadcast(map: &HashMap<Pos, char>) -> usize {
         if !seen.insert(bots.clone()) {
             continue;
         }
-
         for (dx, dy) in [(-1, 0), (1, 0), (0, 1), (0, -1)] {
             let mut bots = bots.clone();
             let mut changed = false;
@@ -110,7 +109,7 @@ fn solve_broadcast(map: &HashMap<Pos, char>) -> usize {
                 let step = step + 1;
                 if score == 0 {
                     return step;
-                } else {
+                } else if !seen.contains(&bots) {
                     todo.insert((score + step, step, bots));
                 }
             }
