@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque, hash_map::Entry};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque, hash_map::Entry};
 
 /// 2D position
 type Pos = (i8, i8);
@@ -87,10 +87,17 @@ fn solve_broadcast(map: &HashMap<Pos, char>) -> usize {
             .unwrap_or(0)
     };
 
-    let mut todo = BTreeSet::new();
+    // Bucket by minimum bound (steps + score),
+    // storing a list of tuples of `(steps, bots)`
+    let mut todo: BTreeMap<usize, Vec<(usize, Vec<Pos>)>> = BTreeMap::new();
     let mut seen = HashSet::new();
-    todo.insert((score(&bots), 0, bots));
-    while let Some((_, step, bots)) = todo.pop_first() {
+    todo.entry(score(&bots)).or_default().push((0, bots));
+    while let Some(mut f) = todo.first_entry() {
+        let stack = f.get_mut();
+        let (step, bots) = stack.pop().expect("stacks must not be empty");
+        if stack.is_empty() {
+            f.remove();
+        }
         if !seen.insert(bots.clone()) {
             continue;
         }
@@ -110,7 +117,7 @@ fn solve_broadcast(map: &HashMap<Pos, char>) -> usize {
                 if score == 0 {
                     return step;
                 } else if !seen.contains(&bots) {
-                    todo.insert((score + step, step, bots));
+                    todo.entry(score + step).or_default().push((step, bots));
                 }
             }
         }
