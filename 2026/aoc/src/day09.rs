@@ -170,6 +170,27 @@ fn find_start(map: &Map) -> Option<(Pos, Pos, &'static str)> {
     None
 }
 
+/// Finds all starting points as a tuple of `(prev, pos, options)`
+fn find_starts(map: &Map) -> impl Iterator<Item = (Pos, Pos, &'static str)> {
+    map.iter()
+        .filter(|(_, c)| *c == '.')
+        .flat_map(|((x, y), _)| {
+            let x = i16::try_from(x).unwrap();
+            let y = i16::try_from(y).unwrap();
+            if matches!(map.get(x - 1, y), '-' | 'L' | 'F') {
+                Some(((x - 1, y), (x, y), "-J7"))
+            } else if matches!(map.get(x + 1, y), '-' | 'J' | '7') {
+                Some(((x + 1, y), (x, y), "-LF"))
+            } else if matches!(map.get(x, y - 1), '|' | '7' | 'F') {
+                Some(((x + 1, y), (x, y), "-JL"))
+            } else if matches!(map.get(x, y + 1), '|' | 'J' | 'L') {
+                Some(((x + 1, y), (x, y), "-7F"))
+            } else {
+                None
+            }
+        })
+}
+
 fn offsets(c: char) -> [(i16, i16, &'static str); 2] {
     match c {
         '|' => [(0, 1, "JL|"), (0, -1, "7F|")],
@@ -218,7 +239,6 @@ fn solve_from(
     cs: &'static str,
     remaining: usize,
 ) -> bool {
-    println!("{remaining}");
     if remaining == 0 {
         return true;
     }
@@ -264,6 +284,69 @@ fn solve_from(
     false
 }
 
+/// Try to walk `steps` steps
+fn explore_from(
+    map: &mut Map,
+    prev: Pos,
+    pos: Pos,
+    cs: &'static str,
+    steps: usize,
+) -> bool {
+    // We have succeeded!
+    if steps == 0 {
+        return true;
+    }
+
+    match map.get(pos.0, pos.1) {
+        '.' => (), // great!
+        '#' => {
+            return false; // hit a wall, bad
+        }
+        c @ ('|' | '-' | '7' | 'J' | 'F' | 'L') => {
+            if !offsets(c)
+                .into_iter()
+                .any(|(ox, oy, _)| ox == prev.0 - pos.0 && oy == prev.1 - pos.1)
+            {
+                return false;
+            }
+
+            if let Some((prev, pos, cs)) = walk_from(map, prev, pos, cs) {
+                return explore_from(map, prev, pos, cs, steps);
+            } else {
+                return false;
+            }
+        }
+        c => panic!("invalid character {c}"),
+    }
+    let forced = get_constrained(map, pos.0, pos.1);
+    let mut okay_count = 0;
+    let mut okay_char = None;
+    for c in cs.chars() {
+        // If we have a forced character, then skip other options
+        if forced.is_some_and(|f| f != c) {
+            continue;
+        }
+        map.insert(pos.0, pos.1, c);
+        for (dx, dy, cs) in offsets(c) {
+            let next = (pos.0 + dx, pos.1 + dy);
+            if next != prev && explore_from(map, pos, next, cs, steps - 1) {
+                okay_count += 1;
+                okay_char = Some((pos.0, pos.1, c));
+            }
+        }
+
+        // undo
+        map.insert(pos.0, pos.1, '.');
+    }
+    // If only one of the possible characters was okay, then it is forced
+    if okay_count == 1 {
+        let (px, py, c) = okay_char.unwrap();
+        println!("LOCKED IN {c} at {px},{py}");
+        map.insert(px, py, c);
+    }
+    okay_count > 0
+}
+
 pub fn solve(s: &str) -> (usize, usize) {
     let mut map = BTreeMap::new();
     let mut todo = BTreeSet::new();
@@ -299,6 +382,13 @@ pub fn solve(s: &str) -> (usize, usize) {
     }
 
     let part1 = map.score();
+    println!("{map}");
+    let starts = find_starts(&map).collect::<Vec<_>>();
+    for (prev, start, cs) in starts {
+        println!("{prev:?}, {start:?}");
+        println!("{}", explore_from(&mut map, prev, start, cs, 2));
+    }
+    println!("{map}");
 
     if let Some((prev, start, cs)) = find_start(&map) {
         let empty_squares = map.iter().filter(|(_, c)| *c == '.').count();
