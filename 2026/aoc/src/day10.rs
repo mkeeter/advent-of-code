@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque, hash_map::Entry};
 
 /// 2D position
-type Pos = (i32, i32);
+type Pos = (i8, i8);
 
 fn bfs(map: &HashMap<Pos, char>, pos: Pos) -> HashMap<Pos, usize> {
     let mut todo = VecDeque::new();
@@ -77,7 +77,7 @@ fn solve_broadcast(map: &HashMap<Pos, char>) -> usize {
     // The score of a position is the maximum distance any single bot has to
     // travel to reach its shelter, based on the shelter BFS.  This is a minimum
     // bound, so it can be use for A*-style search.
-    let score = |bots: &[(i32, i32)]| -> usize {
+    let score = |bots: &[(i8, i8)]| -> usize {
         assert_eq!(bots.len(), distances.len());
         distances
             .iter()
@@ -120,7 +120,7 @@ fn solve_broadcast(map: &HashMap<Pos, char>) -> usize {
 }
 
 pub fn solve(s: &str) -> (usize, usize) {
-    let mut y = 0i32;
+    let mut y = 0i8;
     let mut maps = vec![];
     let mut map = HashMap::new();
     for line in s.lines() {
@@ -132,7 +132,7 @@ pub fn solve(s: &str) -> (usize, usize) {
                 if c == '.' {
                     continue;
                 } else {
-                    map.insert((i32::try_from(x).unwrap(), y), c);
+                    map.insert((i8::try_from(x).unwrap(), y), c);
                 }
             }
             y += 1;
