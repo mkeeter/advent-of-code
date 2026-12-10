@@ -31,8 +31,8 @@ impl std::fmt::Display for Map {
     }
 }
 
-impl From<BTreeMap<(i64, i64), char>> for Map {
-    fn from(value: BTreeMap<(i64, i64), char>) -> Self {
+impl From<BTreeMap<(i16, i16), char>> for Map {
+    fn from(value: BTreeMap<(i16, i16), char>) -> Self {
         let (w, h) =
             value.last_key_value().map(|((x, y), _)| (*x, *y)).unwrap();
         let width = usize::try_from(w + 1).unwrap();
@@ -48,7 +48,7 @@ impl From<BTreeMap<(i64, i64), char>> for Map {
 }
 
 impl Map {
-    fn get(&self, x: i64, y: i64) -> char {
+    fn get(&self, x: i16, y: i16) -> char {
         let Ok(x) = usize::try_from(x) else {
             return '#';
         };
@@ -71,7 +71,7 @@ impl Map {
             .map(|(i, c)| ((i % self.width, i / self.width), char::from(*c)))
     }
 
-    fn insert(&mut self, x: i64, y: i64, c: char) {
+    fn insert(&mut self, x: i16, y: i16, c: char) {
         let x = usize::try_from(x).unwrap();
         let y = usize::try_from(y).unwrap();
         self.data[x + y * self.width] = u8::try_from(c).unwrap();
@@ -96,7 +96,7 @@ impl Map {
 }
 
 /// Solve for a fully-constrained point on the map
-fn get_constrained(map: &Map, x: i64, y: i64) -> Option<char> {
+fn get_constrained(map: &Map, x: i16, y: i16) -> Option<char> {
     // We'll convert directions to the set of '*#.' based on position
     let n = match map.get(x, y - 1) {
         '#' | 'J' | 'L' | '-' => '#',
@@ -146,14 +146,14 @@ fn get_constrained(map: &Map, x: i64, y: i64) -> Option<char> {
 }
 
 /// Finds a starting point as a tuple of `(prev, pos, options)`
-type Pos = (i64, i64);
+type Pos = (i16, i16);
 fn find_start(map: &Map) -> Option<(Pos, Pos, &'static str)> {
     for ((x, y), c) in map.iter() {
         if c != '.' {
             continue;
         }
-        let x = i64::try_from(x).unwrap();
-        let y = i64::try_from(y).unwrap();
+        let x = i16::try_from(x).unwrap();
+        let y = i16::try_from(y).unwrap();
         if matches!(map.get(x - 1, y), '-' | 'L' | 'F') {
             return Some(((x - 1, y), (x, y), "-J7"));
         }
@@ -170,7 +170,7 @@ fn find_start(map: &Map) -> Option<(Pos, Pos, &'static str)> {
     None
 }
 
-fn offsets(c: char) -> [(i64, i64, &'static str); 2] {
+fn offsets(c: char) -> [(i16, i16, &'static str); 2] {
     match c {
         '|' => [(0, 1, "JL|"), (0, -1, "7F|")],
         '-' => [(1, 0, "7J-"), (-1, 0, "FL-")],
@@ -190,19 +190,16 @@ fn walk_from(
 ) -> Option<(Pos, Pos, &'static str)> {
     let start = pos;
     loop {
-        println!("    walking {prev:?} {pos:?}");
         let c = map.get(pos.0, pos.1);
         if c == '.' {
             return Some((prev, pos, cs)); // found an empty spot
         } else if c == '#' {
-            println!("    bonk!");
             return None; // walked into a wall
         }
         for (dx, dy, c) in offsets(map.get(pos.0, pos.1)) {
             let next = (pos.0 + dx, pos.1 + dy);
             if next != prev {
                 if next == start {
-                    println!("    looooop!");
                     return None; // loop detected
                 }
                 prev = pos;
@@ -221,7 +218,7 @@ fn solve_from(
     cs: &'static str,
     remaining: usize,
 ) -> bool {
-    println!("{remaining}:\n{map}");
+    println!("{remaining}");
     if remaining == 0 {
         return true;
     }
@@ -229,7 +226,6 @@ fn solve_from(
     match map.get(pos.0, pos.1) {
         '.' => (), // great!
         '#' => {
-            println!("  hit a wall");
             return false; // hit a wall, bad
         }
         c @ ('|' | '-' | '7' | 'J' | 'F' | 'L') => {
@@ -237,15 +233,12 @@ fn solve_from(
                 .into_iter()
                 .any(|(ox, oy, _)| ox == prev.0 - pos.0 && oy == prev.1 - pos.1)
             {
-                println!("  incompatible tile");
                 return false;
             }
 
             if let Some((prev, pos, cs)) = walk_from(map, prev, pos, cs) {
-                println!("  ehh I'm walking here");
                 return solve_from(map, prev, pos, cs, remaining);
             } else {
-                println!("  loop detected");
                 return false;
             }
         }
@@ -275,9 +268,9 @@ pub fn solve(s: &str) -> (usize, usize) {
     let mut map = BTreeMap::new();
     let mut todo = BTreeSet::new();
     for (y, line) in s.lines().enumerate() {
-        let y = i64::try_from(y).unwrap();
+        let y = i16::try_from(y).unwrap();
         for (x, c) in line.chars().enumerate() {
-            let x = i64::try_from(x).unwrap();
+            let x = i16::try_from(x).unwrap();
             map.insert((x, y), c);
             if c == '.' {
                 todo.insert((x, y));
