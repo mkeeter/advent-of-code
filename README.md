@@ -13,7 +13,7 @@ Solutions to [Advent of Code](https://adventofcode.com) for all years (2015-2025
 | [2023](https://adventofcode.com/2023) | 50      | Rust                |
 | [2024](https://adventofcode.com/2024) | 50      | Rust                |
 | [2025](https://adventofcode.com/2025) | 24      | Rust                |
-| [2026](https://adventofcode.com/2026) | 19      | Rust                |
+| [2026](https://adventofcode.com/2026) | 20      | Rust                |
 
 2026 is in progress;
 2017-2025 were solved live;
