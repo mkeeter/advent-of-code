@@ -115,12 +115,30 @@ impl Map {
     /// Returns the number of positions that changed, or the loop length (in an
     /// `Err` variant) if there's a loop in the graph.
     fn solve_constrained(&mut self) -> Result<usize, usize> {
-        let mut todo = self
+        let todo = self
             .iter()
             .filter(|(_p, c)| *c == '.')
             .map(|(p, _c)| (None, p))
             .collect::<BTreeSet<(Option<Pos>, Pos)>>();
+        self.solve_constrained_inner(todo)
+    }
 
+    fn solve_constrained_from(
+        &mut self,
+        x: i16,
+        y: i16,
+    ) -> Result<usize, usize> {
+        let mut todo = BTreeSet::new();
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            todo.insert((Some((x, y)), (x + dx, y + dy)));
+        }
+        self.solve_constrained_inner(todo)
+    }
+
+    fn solve_constrained_inner(
+        &mut self,
+        mut todo: BTreeSet<(Option<Pos>, Pos)>,
+    ) -> Result<usize, usize> {
         let mut next = BTreeSet::new();
         let mut changed = 0;
         while !todo.is_empty() {
@@ -320,7 +338,7 @@ pub fn solve(s: &str) -> (usize, usize) {
                 // This can be a valid character if either adding it does not
                 // produce a loop, or it produces a loop and the whole map is
                 // filled.
-                let valid = match map.solve_constrained() {
+                let valid = match map.solve_constrained_from(t.0, t.1) {
                     Ok(_) => true,
                     Err(steps) => steps == map.unblocked_tile_count,
                 };
