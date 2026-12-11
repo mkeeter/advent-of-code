@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Map {
     width: usize,
     data: Vec<u8>,
+    bookmarks: Vec<usize>,
+    placed: Vec<(i16, i16)>,
 }
 
 impl std::fmt::Display for Map {
@@ -43,7 +45,12 @@ impl From<BTreeMap<(i16, i16), char>> for Map {
             let y = usize::try_from(y).unwrap();
             data[x + y * width] = u8::try_from(c).unwrap();
         }
-        Map { width, data }
+        Map {
+            width,
+            data,
+            bookmarks: vec![],
+            placed: vec![],
+        }
     }
 }
 
@@ -74,7 +81,9 @@ impl Map {
     fn insert(&mut self, x: i16, y: i16, c: char) {
         let x = usize::try_from(x).unwrap();
         let y = usize::try_from(y).unwrap();
-        self.data[x + y * self.width] = u8::try_from(c).unwrap();
+        let pos = &mut self.data[x + y * self.width];
+        assert_eq!(*pos, b'.');
+        *pos = u8::try_from(c).unwrap();
     }
 
     fn score(&self) -> usize {
@@ -93,56 +102,109 @@ impl Map {
             })
             .sum()
     }
-}
 
-/// Solve for a fully-constrained point on the map
-fn get_constrained(map: &Map, x: i16, y: i16) -> Option<char> {
-    // We'll convert directions to the set of '*#.' based on position
-    let n = match map.get(x, y - 1) {
-        '#' | 'J' | 'L' | '-' => '#',
-        '|' | '7' | 'F' => '*',
-        '.' => '.',
-        c => panic!("unexpected character '{c}'"),
-    };
-    let s = match map.get(x, y + 1) {
-        '#' | '7' | 'F' | '-' => '#',
-        '|' | 'L' | 'J' => '*',
-        '.' => '.',
-        c => panic!("unexpected character '{c}'"),
-    };
-    let e = match map.get(x + 1, y) {
-        '#' | 'L' | 'F' | '|' => '#',
-        '7' | 'J' | '-' => '*',
-        '.' => '.',
-        c => panic!("unexpected character '{c}'"),
-    };
-    let w = match map.get(x - 1, y) {
-        '#' | 'J' | '7' | '|' => '#',
-        'F' | 'L' | '-' => '*',
-        '.' => '.',
-        c => panic!("unexpected character '{c}'"),
-    };
-    #[rustfmt::skip]
-    let c = match (n, s, e, w) {
-        // Any pattern with two blocked sides is solved
-        ('#', '#',  _,   _ ) => '-',
-        ('#',  _,  '#',  _ ) => '7',
-        ('#',  _,   _,  '#') => 'F',
-        ( _,  '#', '#',  _ ) => 'J',
-        ( _,  '#',  _,  '#') => 'L',
-        ( _,   _,  '#', '#') => '|',
+    /// Solve fully-constrained map positions
+    ///
+    /// Returns the number of positions that changed
+    fn solve_constrained(&mut self) -> usize {
+        let mut todo = self
+            .iter()
+            .filter(|(_p, c)| *c == '.')
+            .map(|(p, _c)| {
+                (i16::try_from(p.0).unwrap(), i16::try_from(p.1).unwrap())
+            })
+            .collect::<BTreeSet<_>>();
 
-        // Any pattern with two connected sides is also solved
-        ( _,   _,  '*', '*')=> '-',
-        ( _,  '*',  _,  '*')=> '7',
-        ( _,  '*', '*',  _ )=> 'F',
-        ('*',  _,   _,  '*')=> 'J',
-        ('*',  _,  '*',  _ )=> 'L',
-        ('*', '*',  _,   _ )=> '|',
+        let mut next = BTreeSet::new();
+        let mut changed = 0;
+        while !todo.is_empty() {
+            next.clear();
+            for &(x, y) in &todo {
+                if self.get(x, y) != '.' {
+                    continue;
+                }
+                let Some(c) = self.is_constrained(x, y) else {
+                    continue;
+                };
+                // New places to check are adjacent to modified tiles
+                self.insert(x, y, c);
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    next.insert((x + dx, y + dy));
+                }
+                changed += 1;
+            }
+            std::mem::swap(&mut todo, &mut next);
+        }
+        changed
+    }
 
-        _ => return None,
-    };
-    Some(c)
+    /// Stores the current map state
+    fn push(&mut self) {
+        self.bookmarks.push(self.placed.len());
+    }
+
+    /// Restores to a map state stored with `push`
+    fn pop(&mut self) {
+        let n = self.bookmarks.pop().unwrap();
+        while self.placed.len() > n {
+            let (x, y) = self.placed.pop().unwrap();
+            let x = usize::try_from(x).unwrap();
+            let y = usize::try_from(y).unwrap();
+            let pos = &mut self.data[x + y * self.width];
+            assert_ne!(*pos, b'.');
+            *pos = b'.';
+        }
+    }
+
+    /// Solve for a fully-constrained point on the map
+    fn is_constrained(&self, x: i16, y: i16) -> Option<char> {
+        // We'll convert directions to the set of '*#.' based on position
+        let n = match self.get(x, y - 1) {
+            '#' | 'J' | 'L' | '-' => '#',
+            '|' | '7' | 'F' => '*',
+            '.' => '.',
+            c => panic!("unexpected character '{c}'"),
+        };
+        let s = match self.get(x, y + 1) {
+            '#' | '7' | 'F' | '-' => '#',
+            '|' | 'L' | 'J' => '*',
+            '.' => '.',
+            c => panic!("unexpected character '{c}'"),
+        };
+        let e = match self.get(x + 1, y) {
+            '#' | 'L' | 'F' | '|' => '#',
+            '7' | 'J' | '-' => '*',
+            '.' => '.',
+            c => panic!("unexpected character '{c}'"),
+        };
+        let w = match self.get(x - 1, y) {
+            '#' | 'J' | '7' | '|' => '#',
+            'F' | 'L' | '-' => '*',
+            '.' => '.',
+            c => panic!("unexpected character '{c}'"),
+        };
+        #[rustfmt::skip]
+        let c = match (n, s, e, w) {
+            // Any pattern with two blocked sides is solved
+            ('#', '#',  _,   _ ) => '-',
+            ('#',  _,  '#',  _ ) => '7',
+            ('#',  _,   _,  '#') => 'F',
+            ( _,  '#', '#',  _ ) => 'J',
+            ( _,  '#',  _,  '#') => 'L',
+            ( _,   _,  '#', '#') => '|',
+
+            // Any pattern with two connected sides is also solved
+            ( _,   _,  '*', '*')=> '-',
+            ( _,  '*',  _,  '*')=> '7',
+            ( _,  '*', '*',  _ )=> 'F',
+            ('*',  _,   _,  '*')=> 'J',
+            ('*',  _,  '*',  _ )=> 'L',
+            ('*', '*',  _,   _ )=> '|',
+
+            _ => return None,
+        };
+        Some(c)
+    }
 }
 
 /// Finds a starting point as a tuple of `(prev, pos, options)`
@@ -203,6 +265,9 @@ fn offsets(c: char) -> [(i16, i16, &'static str); 2] {
     }
 }
 
+/// Finds an empty square at the end of a trace
+///
+/// `prev` must be a trace; `pos` may be empty or blocked
 fn walk_from(
     map: &Map,
     mut prev: Pos,
@@ -210,6 +275,10 @@ fn walk_from(
     mut cs: &'static str,
 ) -> Option<(Pos, Pos, &'static str)> {
     let start = pos;
+    assert!(matches!(
+        map.get(prev.0, prev.1),
+        '|' | '-' | '7' | 'J' | 'F' | 'L',
+    ));
     loop {
         let c = map.get(pos.0, pos.1);
         if c == '.' {
@@ -264,7 +333,7 @@ fn solve_from(
         }
         c => panic!("invalid character {c}"),
     }
-    let forced = get_constrained(map, pos.0, pos.1);
+    let forced = map.is_constrained(pos.0, pos.1);
     for c in cs.chars() {
         // If we have a forced character, then skip other options
         if forced.is_some_and(|f| f != c) {
@@ -318,7 +387,7 @@ fn explore_from(
         }
         c => panic!("invalid character {c}"),
     }
-    let forced = get_constrained(map, pos.0, pos.1);
+    let forced = map.is_constrained(pos.0, pos.1);
     let mut okay_count = 0;
     let mut okay_char = None;
     for c in cs.chars() {
@@ -349,39 +418,19 @@ fn explore_from(
 
 pub fn solve(s: &str) -> (usize, usize) {
     let mut map = BTreeMap::new();
-    let mut todo = BTreeSet::new();
     for (y, line) in s.lines().enumerate() {
         let y = i16::try_from(y).unwrap();
         for (x, c) in line.chars().enumerate() {
             let x = i16::try_from(x).unwrap();
             map.insert((x, y), c);
-            if c == '.' {
-                todo.insert((x, y));
-            }
         }
     }
     let mut map = Map::from(map);
-
-    let mut next = BTreeSet::new();
-    while !todo.is_empty() {
-        next.clear();
-        for &(x, y) in &todo {
-            if map.get(x, y) != '.' {
-                continue;
-            }
-            let Some(c) = get_constrained(&map, x, y) else {
-                continue;
-            };
-            // New places to check are adjacent to modified tiles
-            map.insert(x, y, c);
-            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                next.insert((x + dx, y + dy));
-            }
-        }
-        std::mem::swap(&mut todo, &mut next);
-    }
-
+    map.solve_constrained();
     let part1 = map.score();
+
+    return (part1, 0);
+
     println!("{map}");
     let starts = find_starts(&map).collect::<Vec<_>>();
     for (prev, start, cs) in starts {
