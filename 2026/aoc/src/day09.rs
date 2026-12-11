@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Clone)]
 struct Map {
     width: usize,
     data: Vec<u8>,
-    bookmarks: Vec<usize>,
-    placed: Vec<(i16, i16)>,
     unblocked_tile_count: usize,
 }
 
@@ -50,8 +49,6 @@ impl From<BTreeMap<(i16, i16), char>> for Map {
         Map {
             width,
             data,
-            bookmarks: vec![],
-            placed: vec![],
             unblocked_tile_count,
         }
     }
@@ -87,7 +84,6 @@ impl Map {
     }
 
     fn insert(&mut self, x: i16, y: i16, c: char) {
-        self.placed.push((x, y));
         let x = usize::try_from(x).unwrap();
         let y = usize::try_from(y).unwrap();
         let pos = &mut self.data[x + y * self.width];
@@ -154,24 +150,6 @@ impl Map {
             std::mem::swap(&mut todo, &mut next);
         }
         Ok(changed)
-    }
-
-    /// Stores the current map state
-    fn push(&mut self) {
-        self.bookmarks.push(self.placed.len());
-    }
-
-    /// Restores to a map state stored with `push`
-    fn pop(&mut self) {
-        let n = self.bookmarks.pop().unwrap();
-        while self.placed.len() > n {
-            let (x, y) = self.placed.pop().unwrap();
-            let x = usize::try_from(x).unwrap();
-            let y = usize::try_from(y).unwrap();
-            let pos = &mut self.data[x + y * self.width];
-            assert_ne!(*pos, b'.');
-            *pos = b'.';
-        }
     }
 
     /// Returns an iterator over valid tiles that can be placed at a location
@@ -337,7 +315,7 @@ pub fn solve(s: &str) -> (usize, usize) {
             let mut valid_count = 0;
             let mut valid_t = None;
             for c in map.valid_tiles(t.0, t.1) {
-                map.push();
+                let mut map = map.clone(); // make a temporary map to edit
                 map.insert(t.0, t.1, c);
                 // This can be a valid character if either adding it does not
                 // produce a loop, or it produces a loop and the whole map is
@@ -350,7 +328,6 @@ pub fn solve(s: &str) -> (usize, usize) {
                     valid_count += 1;
                     valid_t = Some(c);
                 }
-                map.pop();
             }
             if valid_count == 1 {
                 let tile = valid_t.unwrap();
