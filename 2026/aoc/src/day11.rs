@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 #[derive(Copy, Clone, Debug)]
 enum Value {
     Acc,
@@ -13,14 +15,15 @@ enum Cond {
 #[derive(Copy, Clone, Debug)]
 struct Instruction {
     op: Op,
-    lhs: Value,
-    rhs: Value,
+    value: i64,
     cond: Option<Cond>,
 }
 
 #[derive(Copy, Clone, Debug)]
 enum Op {
+    // acc + value
     Add,
+    // value - acc
     Sub,
 }
 
@@ -57,7 +60,20 @@ fn parse(s: &str) -> Instruction {
         None => None,
         c => panic!("invalid conditional {c:?}"),
     };
-    Instruction { op, lhs, rhs, cond }
+    let (op, value) = match (op, lhs, rhs) {
+        (Op::Add, Value::Acc, Value::Const(c)) => (Op::Add, c),
+        (Op::Add, Value::Const(c), Value::Acc) => (Op::Add, c),
+        (Op::Sub, Value::Acc, Value::Const(c)) => (Op::Add, -c),
+        (Op::Sub, Value::Const(c), Value::Acc) => (Op::Sub, c),
+        (_, Value::Const(..), Value::Const(..)) => {
+            panic!("can't have two const values in line '{s}'")
+        }
+        (_, Value::Acc, Value::Acc) => {
+            panic!("can't have two acc values in line '{s}'")
+        }
+    };
+
+    Instruction { op, value, cond }
 }
 
 pub fn solve(s: &str) -> (i64, i64) {
@@ -78,19 +94,23 @@ pub fn solve(s: &str) -> (i64, i64) {
                 }
             }
         }
-        let lhs = match o.lhs {
-            Value::Acc => acc,
-            Value::Const(i) => i,
-        };
-        let rhs = match o.rhs {
-            Value::Acc => acc,
-            Value::Const(i) => i,
-        };
         acc = match o.op {
-            Op::Add => lhs + rhs,
-            Op::Sub => lhs - rhs,
+            Op::Add => acc + o.value,
+            Op::Sub => o.value - acc,
         }
     }
+
+    /*
+    let mut accs = BTreeSet::new();
+    accs.insert(2026i64);
+    for o in ops.iter().rev() {
+        let mut next = BTreeSet::new();
+        if let Some(c) = o.cond {
+            panic!("can't handle conditions yet");
+        }
+    }
+    */
+
     (acc, 0)
 }
 
@@ -115,5 +135,10 @@ mod test {
     #[test]
     fn part1() {
         assert_eq!(solve(EXAMPLE).0, 3545);
+    }
+
+    #[test]
+    fn part2() {
+        assert_eq!(solve(EXAMPLE).1, 40);
     }
 }
