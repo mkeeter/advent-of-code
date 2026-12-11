@@ -12,6 +12,15 @@ enum Cond {
     LessThan(i64),
 }
 
+impl Cond {
+    fn accepts(&self, i: i64) -> bool {
+        match self {
+            Cond::GreaterThan(v) => i > *v,
+            Cond::LessThan(v) => i < *v,
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug)]
 struct Instruction {
     op: Op,
@@ -76,7 +85,7 @@ fn parse(s: &str) -> Instruction {
     Instruction { op, value, cond }
 }
 
-pub fn solve(s: &str) -> (i64, i64) {
+pub fn solve(s: &str) -> (i64, usize) {
     let ops = s.lines().map(parse).collect::<Vec<Instruction>>();
     let mut acc = 2026;
     for o in &ops {
@@ -100,18 +109,36 @@ pub fn solve(s: &str) -> (i64, i64) {
         }
     }
 
-    /*
     let mut accs = BTreeSet::new();
     accs.insert(2026i64);
-    for o in ops.iter().rev() {
+    for (i, o) in ops.iter().rev().enumerate() {
         let mut next = BTreeSet::new();
+        println!(
+            "hello my list of accs is {} long, {} / {}",
+            accs.len(),
+            i + 1,
+            ops.len(),
+        );
+        // Any value which violated the condition is passed straight through
         if let Some(c) = o.cond {
-            panic!("can't handle conditions yet");
+            next.extend(accs.iter().filter(|&a| !c.accepts(*a)));
         }
+        match o.op {
+            Op::Add => next.extend(
+                accs.iter()
+                    .map(|&a| a - o.value)
+                    .filter(|v| o.cond.is_none_or(|c| c.accepts(*v))),
+            ),
+            Op::Sub => next.extend(
+                accs.iter()
+                    .map(|&a| o.value - a)
+                    .filter(|v| o.cond.is_none_or(|c| c.accepts(*v))),
+            ),
+        };
+        accs = next;
     }
-    */
 
-    (acc, 0)
+    (acc, accs.len())
 }
 
 #[cfg(test)]
