@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 #[derive(Copy, Clone, Debug)]
 enum Value {
     Acc,
@@ -10,15 +8,6 @@ enum Value {
 enum Cond {
     GreaterThan(i64),
     LessThan(i64),
-}
-
-impl Cond {
-    fn accepts(&self, i: i64) -> bool {
-        match self {
-            Cond::GreaterThan(v) => i > *v,
-            Cond::LessThan(v) => i < *v,
-        }
-    }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -108,37 +97,108 @@ pub fn solve(s: &str) -> (i64, usize) {
             Op::Sub => o.value - acc,
         }
     }
+    let part1 = acc;
 
-    let mut accs = BTreeSet::new();
-    accs.insert(2026i64);
-    for (i, o) in ops.iter().rev().enumerate() {
-        let mut next = BTreeSet::new();
-        println!(
-            "hello my list of accs is {} long, {} / {}",
-            accs.len(),
-            i + 1,
-            ops.len(),
-        );
-        // Any value which violated the condition is passed straight through
-        if let Some(c) = o.cond {
-            next.extend(accs.iter().filter(|&a| !c.accepts(*a)));
+    let mut accs = vec![Range {
+        start: 2026,
+        end: 2026,
+    }];
+    for o in ops.iter().rev() {
+        let mut next = vec![];
+        // Any value which violated the condition can be passed straight through
+        for &r in &accs {
+            match o.cond {
+                Some(Cond::GreaterThan(i)) => {
+                    if r.end <= i {
+                        next.push(r);
+                    } else if r.start <= i {
+                        next.push(Range {
+                            start: r.start,
+                            end: i,
+                        });
+                    }
+                }
+                Some(Cond::LessThan(i)) => {
+                    if r.start >= i {
+                        next.push(r);
+                    } else if r.end >= i {
+                        next.push(Range {
+                            start: i,
+                            end: r.end,
+                        })
+                    }
+                }
+                None => (),
+            }
         }
-        match o.op {
-            Op::Add => next.extend(
-                accs.iter()
-                    .map(|&a| a - o.value)
-                    .filter(|v| o.cond.is_none_or(|c| c.accepts(*v))),
-            ),
-            Op::Sub => next.extend(
-                accs.iter()
-                    .map(|&a| o.value - a)
-                    .filter(|v| o.cond.is_none_or(|c| c.accepts(*v))),
-            ),
-        };
-        accs = next;
+        // Do the math operation backwards, then filter by condition
+        for &r in &accs {
+            let r = match o.op {
+                Op::Add => Range {
+                    start: r.start - o.value,
+                    end: r.end - o.value,
+                },
+                Op::Sub => Range {
+                    start: o.value - r.end,
+                    end: o.value - r.start,
+                },
+            };
+            match o.cond {
+                Some(Cond::GreaterThan(i)) => {
+                    if r.start > i {
+                        next.push(r);
+                    } else if r.end > i {
+                        next.push(Range {
+                            start: i + 1,
+                            end: r.end,
+                        });
+                    }
+                }
+                Some(Cond::LessThan(i)) => {
+                    if r.end < i {
+                        next.push(r);
+                    } else if r.start < i {
+                        next.push(Range {
+                            start: r.start,
+                            end: i - 1,
+                        })
+                    }
+                }
+                None => next.push(r),
+            }
+        }
+        // Now for the fun part: merging adjacent ranges!
+        next.sort();
+        accs.clear();
+        for n in next {
+            if let Some(last) = accs.last_mut()
+                && last.end + 1 == n.start
+            {
+                last.end = n.end;
+            } else {
+                accs.push(n);
+            }
+        }
     }
+    let part2 = accs
+        .iter()
+        .map(|r| usize::try_from(r.end - r.start + 1).unwrap())
+        .sum();
 
-    (acc, accs.len())
+    (part1, part2)
+}
+
+/// Inclusive range
+#[derive(Copy, Clone, PartialEq, Eq, Ord, PartialOrd)]
+struct Range {
+    start: i64,
+    end: i64,
+}
+
+impl std::fmt::Debug for Range {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}..={}", self.start, self.end)
+    }
 }
 
 #[cfg(test)]
